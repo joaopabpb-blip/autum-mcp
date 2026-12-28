@@ -1,6 +1,6 @@
 {
   "name": "oauth-pg-mcp-app",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "MCP App com autenticação OAuth 2.0, tela de redirecionamento e gestão de usuários via PostgreSQL",
   "type": "module",
   "private": true,

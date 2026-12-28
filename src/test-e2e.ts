@@ -4,9 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const SERVER_BIN = '/Users/administrador/.gemini/config/plugins/oauth-pg-users/bin/oauth-pg-server';
-const HTML_PATH = '/Users/administrador/Desktop/Projeto MCP/oauth-pg-mcp-app/dist/app.html';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER_ENTRY = path.join(ROOT, 'src', 'server.ts');
+const HTML_PATH = path.join(ROOT, 'dist', 'app.html');
 
 async function runTests(): Promise<void> {
   const tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oauth-pg-test-'));
@@ -15,7 +17,7 @@ async function runTests(): Promise<void> {
   fs.writeFileSync(path.join(tempDataDir, 'config.json'), '{}', { mode: 0o644 });
   fs.chmodSync(path.join(tempDataDir, 'config.json'), 0o644);
 
-  const proc = spawn('bash', [SERVER_BIN, `--data_dir=${tempDataDir}`], {
+  const proc = spawn(process.execPath, ['--no-warnings', SERVER_ENTRY, `--data_dir=${tempDataDir}`], {
     env: {
       ...process.env,
       OAUTH_PG_APP_HTML: HTML_PATH,
