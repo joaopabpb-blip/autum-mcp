@@ -1,0 +1,48 @@
+# TLS automático (Let's Encrypt via HTTP-01: a porta 80 precisa estar aberta) na frente do app.
+# MCP_DOMAIN e ACME_EMAIL vêm do docker-compose.prod.yml.
+{
+	email {$ACME_EMAIL}
+	order rate_limit before basic_auth
+}
+
+{$MCP_DOMAIN} {
+	encode zstd gzip
+
+	# Corpo JSON máximo por requisição (ingestão de e-mail incluída).
+	request_body {
+		max_size 2MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Limites por IP: /mcp para o uso normal do Claude; /oauth e discovery bem mais baixos (força bruta no login).
+	rate_limit {
+		zone mcp {
+			match {
+				path /mcp /mcp/*
+			}
+			key {remote_host}
+			events 300
+			window 1m
+		}
+		zone oauth {
+			match {
+				path /oauth/* /.well-known/*
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+	}
+
+	reverse_proxy app:18492 {
+		# Streamable HTTP/SSE do MCP: repassar sem buffer.
+		flush_interval -1
+	}
+}

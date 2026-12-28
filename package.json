@@ -1,0 +1,15 @@
+{
+  "name": "oauth-pg-mcp-app",
+  "version": "1.0.0",
+  "description": "MCP App com autenticação OAuth 2.0, tela de redirecionamento e gestão de usuários via PostgreSQL",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "agy-node src/build-html.ts",
+    "start": "agy-node src/server.ts",
+    "start:http": "agy-node src/server.ts --http-only",
+    "start:local": "bash scripts/run-local.sh",
+    "test": "bash scripts/check.sh",
+    "test:mcp": "agy-node src/test-mcp-http.ts"
+  }
+}

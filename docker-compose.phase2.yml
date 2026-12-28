@@ -1,0 +1,63 @@
+# Fase 2 — Escala Multi-MCP em 2 VPS (VPS 1: Caddy + Apps MCP · VPS 2: PostgreSQL dedicado via Tailscale/WireGuard).
+# Uso: docker compose --env-file deploy/phase2.env -f docker-compose.phase2.yml up -d --build
+#   deploy/phase2.env (modelo: deploy/phase2.env.example) → MCP_DOMAIN, ACME_EMAIL, PG_REMOTE_HOST, PG_REMOTE_PORT,
+#     PG_REMOTE_DB, PG_REMOTE_USER, POSTGRES_PASSWORD, PG_REMOTE_SSLMODE.
+#   .env da raiz → segredos do app (ENCRYPTION_KEY, JWT_SIGNING_SECRET, MCP_MODULE...).
+# Nenhuma porta 5432 é publicada; a VPS 2 aceita conexões apenas da interface privada Tailscale/WireGuard + TLS.
+name: autum-mcp-phase2
+
+services:
+  app:
+    build: .
+    image: autum-mcp:${APP_VERSION:-local}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "18492"
+      PLUGIN_DATA: /data
+      MCP_PUBLIC_BASE_URL: https://${MCP_DOMAIN:?defina MCP_DOMAIN em deploy/phase2.env}
+      OAUTH_REDIRECT_URI: https://${MCP_DOMAIN}/oauth/callback
+      DATABASE_URL: postgresql://${PG_REMOTE_USER:?defina PG_REMOTE_USER}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@${PG_REMOTE_HOST:?defina PG_REMOTE_HOST (IP Tailscale/WireGuard da VPS 2)}:${PG_REMOTE_PORT:-5432}/${PG_REMOTE_DB:?defina PG_REMOTE_DB}?sslmode=${PG_REMOTE_SSLMODE:-require}
+    volumes:
+      - app_data:/data
+    networks:
+      - edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  caddy:
+    build: ./deploy/caddy
+    image: autum-caddy:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      MCP_DOMAIN: ${MCP_DOMAIN:?defina MCP_DOMAIN em deploy/phase2.env}
+      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL em deploy/phase2.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    depends_on:
+      - app
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  edge: {}
+
+volumes:
+  app_data: {}
+  caddy_data: {}
+  caddy_config: {}

@@ -1,0 +1,6 @@
+# Instalar em /etc/cron.d/autum-backup (root, chmod 644). Horários em UTC.
+# Backup diário às 06:15 UTC (03:15 em Brasília) e teste de restauração do off-site aos domingos.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+15 6 * * * root /opt/autum-mcp/current/deploy/backup-pg.sh >>/var/log/autum-backup.log 2>&1
+45 6 * * 0 root /opt/autum-mcp/current/deploy/restore-check.sh --remote >>/var/log/autum-restore-check.log 2>&1

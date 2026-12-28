@@ -1,0 +1,93 @@
+# Fase 1 — uma VPS: Caddy (TLS + rate limit) → app → PostgreSQL.
+# Uso: docker compose --env-file deploy/prod.env -f docker-compose.prod.yml up -d --build
+#   deploy/prod.env (modelo: deploy/prod.env.example) → MCP_DOMAIN, ACME_EMAIL, POSTGRES_PASSWORD (interpolação abaixo).
+#   .env da raiz (modelo: .env.example) → segredos do app (ENCRYPTION_KEY, JWT_SIGNING_SECRET, primeiro admin...).
+# Senha do banco tem um dono só: POSTGRES_PASSWORD, usada pelo Postgres e embutida na DATABASE_URL.
+# A porta 5432 nunca é publicada no host: o banco só existe na rede `internal` (sem saída para a internet).
+name: autum-mcp
+
+services:
+  app:
+    build: .
+    image: autum-mcp:${APP_VERSION:-local}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "18492"
+      PLUGIN_DATA: /data
+      MCP_PUBLIC_BASE_URL: https://${MCP_DOMAIN:?defina MCP_DOMAIN em deploy/prod.env}
+      OAUTH_REDIRECT_URI: https://${MCP_DOMAIN}/oauth/callback
+      DATABASE_URL: postgresql://autum:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em deploy/prod.env}@postgres:5432/autum_mcp?sslmode=disable
+      # Rede Docker interna, sem rota externa: TLS entre app e banco não é exigido aqui.
+      DATABASE_ALLOW_PLAINTEXT: "true"
+    volumes:
+      - app_data:/data
+    networks:
+      - internal
+      - edge
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: autum_mcp
+      POSTGRES_USER: autum
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD em deploy/prod.env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      # -h 127.0.0.1: no primeiro boot a imagem sobe um servidor temporário só no socket Unix (initdb);
+      # sem -h o pg_isready daria "pronto" antes do servidor que aceita a conexão TCP do app.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U autum -d autum_mcp"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    build: ./deploy/caddy
+    image: autum-caddy:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      MCP_DOMAIN: ${MCP_DOMAIN:?defina MCP_DOMAIN em deploy/prod.env}
+      ACME_EMAIL: ${ACME_EMAIL:?defina ACME_EMAIL em deploy/prod.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    depends_on:
+      - app
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  internal:
+    internal: true
+  edge: {}
+
+volumes:
+  app_data: {}
+  pg_data: {}
+  caddy_data: {}
+  caddy_config: {}
